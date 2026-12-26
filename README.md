@@ -4,7 +4,15 @@
 
 # DocuMind AI v4.0
 
+<p align="center">
+  <a href="https://askdocumind.streamlit.app/">
+    <img src="https://img.shields.io/badge/Live%20Demo-askdocumind.streamlit.app-3B82F6?style=for-the-badge&logo=streamlit&logoColor=white" alt="Live Demo">
+  </a>
+</p>
+
 > **An AI-powered document intelligence platform that turns uploaded documents into persistent, searchable, interactive knowledge using Hybrid RAG and Google Gemini.**
+
+**Try it live:** [askdocumind.streamlit.app](https://askdocumind.streamlit.app/)
 
 DocuMind AI lets you organize PDF, DOCX, TXT, MD, and CSV documents into persistent workspaces, chat with streaming citations, generate summaries and key takeaways, study with interactive flashcards and graded quizzes, and compare documents side by side.
 
