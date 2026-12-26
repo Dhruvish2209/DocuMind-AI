@@ -1,32 +1,43 @@
-from utils.ai_service import ask_gemini
-
-
-def generate_summary(document_text: str) -> str:
-    """
-    Generate an executive summary for the uploaded document(s).
-    """
-
-    prompt = f"""
-You are an expert document analyst.
-
-Generate a professional executive summary of the following document(s).
-
-Requirements:
-- Keep it concise and well-structured.
-- Focus on the main ideas and important information.
-- Use clear, professional language.
-- Use bullet points if appropriate.
-- Do not invent information.
-- If multiple documents are provided, summarize them together.
-
-Document:
-{document_text}
+"""
+Executive summary generator supporting style and length controls with map-reduce fallback.
 """
 
-    summary = ask_gemini(
-        context=document_text,
-        question=prompt,
-        chat_history=""
+from __future__ import annotations
+
+from config import SUMMARY_LENGTH
+from utils.ai_service import generate_text, prepare_document_context
+
+STYLE_GUIDES = {
+    "Executive": "Write a concise, polished executive summary with a short overview, core findings, and key implications.",
+    "Detailed": "Write a comprehensive structured summary covering background, main sections, key evidence, and conclusions.",
+    "Bullet Brief": "Write a crisp scannable brief using bold lead-in bullet points grouped under short headings.",
+}
+
+
+def generate_summary(
+    document_text: str,
+    style: str = "Executive",
+    target_words: int = SUMMARY_LENGTH,
+) -> str:
+    """Generate a grounded summary sending document content exactly once."""
+    content = prepare_document_context(
+        document_text,
+        task_hint="preserve major themes, arguments, findings, metrics, and conclusions for summarization",
+    )
+    guide = STYLE_GUIDES.get(style, STYLE_GUIDES["Executive"])
+
+    prompt = (
+        f"{guide}\n\n"
+        f"Requirements:\n"
+        f"- Target approximately {target_words} words (adjust moderately if needed for clarity).\n"
+        f"- Stay strictly faithful to the document; do not invent information.\n"
+        f"- If multiple documents are included, synthesize them clearly and note each document's contribution.\n"
+        f"- Format cleanly in Markdown.\n\n"
+        f"Document(s):\n{content}"
     )
 
-    return summary.strip()
+    return generate_text(
+        prompt=prompt,
+        system_instruction="You are an expert executive analyst who writes accurate, grounded summaries.",
+        temperature=0.2,
+    )

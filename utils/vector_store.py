@@ -1,43 +1,53 @@
+"""
+FAISS vector store utilities using cosine similarity (IndexFlatIP on normalized vectors).
+Safely filters out -1 padding indices returned when top_k > index.ntotal.
+"""
+
+from __future__ import annotations
+
 import faiss
 import numpy as np
 
 
-def create_vector_store(embeddings):
-    """
-    Create a FAISS index from embedding vectors.
+def create_vector_store(embeddings: np.ndarray) -> faiss.Index | None:
+    """Create a FAISS inner-product index from L2-normalized embeddings."""
+    arr = np.asarray(embeddings, dtype="float32")
+    if arr.size == 0 or arr.ndim != 2:
+        return None
 
-    Args:
-        embeddings: Numpy array of embeddings.
-
-    Returns:
-        FAISS index.
-    """
-
-    embeddings = np.array(embeddings).astype("float32")
-
-    dimension = embeddings.shape[1]
-
-    index = faiss.IndexFlatL2(dimension)
-
-    index.add(embeddings)
-
+    faiss.normalize_L2(arr)
+    dimension = arr.shape[1]
+    index = faiss.IndexFlatIP(dimension)
+    index.add(arr)
     return index
 
-def search_vector_store(index, query_embedding, top_k=3):
+
+def search_vector_store(
+    index: faiss.Index | None,
+    query_embedding: np.ndarray,
+    top_k: int = 15,
+) -> tuple[list[float], list[int]]:
     """
-    Search the FAISS index.
-
-    Args:
-        index: FAISS index
-        query_embedding: Embedding of user's question
-        top_k: Number of results
-
-    Returns:
-        distances, indices
+    Search the FAISS index and return only valid (score, index) results.
+    Filters out -1 sentinel indices when top_k exceeds available chunks.
     """
+    if index is None or index.ntotal == 0:
+        return [], []
 
-    query_embedding = np.array([query_embedding]).astype("float32")
+    k = min(int(top_k), int(index.ntotal))
+    if k <= 0:
+        return [], []
 
-    distances, indices = index.search(query_embedding, top_k)
+    q = np.asarray([query_embedding], dtype="float32")
+    faiss.normalize_L2(q)
+    scores, indices = index.search(q, k)
 
-    return distances, indices
+    valid_scores: list[float] = []
+    valid_indices: list[int] = []
+    for score, idx in zip(scores[0], indices[0]):
+        idx_int = int(idx)
+        if 0 <= idx_int < index.ntotal:
+            valid_scores.append(float(score))
+            valid_indices.append(idx_int)
+
+    return valid_scores, valid_indices

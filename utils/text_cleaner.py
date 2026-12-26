@@ -1,40 +1,46 @@
+"""
+Text cleaning utilities preserving file and page metadata.
+"""
+
+from __future__ import annotations
+
 import re
-from typing import List
+from typing import Any
 
 
-def clean_text(pages: List[dict]) -> List[dict]:
+def clean_text(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
-    Clean extracted document text while preserving metadata.
-
-    Args:
-        pages (List[dict]):
-            List of page dictionaries.
-
-    Returns:
-        List[dict]:
-            Cleaned pages with metadata preserved.
+    Clean extracted document pages while preserving metadata and dropping blank pages.
     """
-
-    cleaned_pages = []
+    cleaned_pages: list[dict[str, Any]] = []
 
     for page in pages:
+        text = page.get("text") or ""
 
-        text = page["text"]
+        # Remove null bytes and non-printable control characters (keep \n and \t)
+        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", text)
 
-        # Remove extra spaces and tabs
+        # Normalize Windows/Mac line endings
+        text = text.replace("\r\n", "\n").replace("\r", "\n")
+
+        # Re-join words hyphenated across line breaks (e.g., "informa-\ntion")
+        text = re.sub(r"([A-Za-z])-\n([a-z])", r"\1\2", text)
+
+        # Collapse repeated spaces and tabs
         text = re.sub(r"[ \t]+", " ", text)
 
-        # Remove excessive blank lines
+        # Collapse excessive blank lines
         text = re.sub(r"\n\s*\n+", "\n\n", text)
 
-        # Remove leading and trailing whitespace
         text = text.strip()
+        if not text:
+            continue
 
         cleaned_pages.append(
             {
                 "file_name": page["file_name"],
-                "page": page["page"],
-                "text": text
+                "page": int(page["page"]),
+                "text": text,
             }
         )
 

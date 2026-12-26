@@ -1,0 +1,14 @@
+venv/
+.venv/
+.git/
+.gitignore
+.env
+.streamlit/secrets.toml
+data/
+uploads/
+screenshots/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+.idea/

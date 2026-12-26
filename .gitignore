@@ -3,9 +3,12 @@ venv/
 __pycache__/
 *.pyc
 
-.streamlit/
+.streamlit/*
+!.streamlit/config.toml
+.streamlit/secrets.toml
 
 uploads/
+data/
 
 .idea/
 .vscode/

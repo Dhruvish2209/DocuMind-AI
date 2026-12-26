@@ -1,95 +1,99 @@
+"""
+Simple, friendly document uploader and file manager.
+All internal processing details remain hidden behind a clean progress indicator.
+"""
+
+from __future__ import annotations
+
 import streamlit as st
 
-from utils.file_reader import extract_text
-from utils.text_cleaner import clean_text
-from utils.text_splitter import split_text
-from utils.embeddings import get_embeddings
-from utils.vector_store import create_vector_store
-from utils.bm25_store import create_bm25
+from config import MAX_FILE_SIZE_MB, SUPPORTED_EXTENSIONS
+from utils.document_processor import (
+    add_documents_to_workspace,
+    remove_document_from_workspace,
+)
 from utils.ui import section_header
 
 
+def _show_upload_feedback() -> None:
+    feedback = st.session_state.get("upload_feedback")
+    if not feedback:
+        return
+
+    if feedback.get("added"):
+        count = len(feedback["added"])
+        word = "file is" if count == 1 else "files are"
+        st.success(f"Done! {count} {word} ready to explore.")
+    if feedback.get("skipped"):
+        st.info(f"Already added: {', '.join(feedback['skipped'])}")
+    for warn in feedback.get("warnings", []):
+        st.warning(warn)
+    for err in feedback.get("errors", []):
+        st.error(err)
+
+    st.session_state["upload_feedback"] = None
+
+
 def render_uploader() -> None:
-    """Render the document uploader and process uploaded files."""
-
-    section_header(
-        "Upload Documents",
-        "Upload PDF, DOCX or TXT files to build your AI workspace.",
-    )
-
-    uploaded_files = st.file_uploader(
-        label="Choose PDF, DOCX or TXT files",
-        type=["pdf", "docx", "txt"],
-        accept_multiple_files=True,
-        help="Supported formats: PDF, DOCX, TXT",
-    )
-
-    if not uploaded_files:
+    workspace_id = st.session_state.get("active_workspace_id")
+    if not workspace_id:
         return
 
-    current_files = sorted(file.name for file in uploaded_files)
+    _show_upload_feedback()
 
-    # Skip processing if the same files are already loaded
-    if current_files == st.session_state["current_files"]:
-        return
+    doc_records = st.session_state.get("doc_records", [])
+    expanded_by_default = len(doc_records) == 0
 
-    with st.spinner("Building AI workspace..."):
+    with st.expander(
+        "📤 Upload or manage files",
+        expanded=expanded_by_default,
+    ):
+        ext_label = ", ".join(e.upper() for e in SUPPORTED_EXTENSIONS)
+        section_header(
+            "Add Your Files",
+            f"Supports {ext_label} (up to {MAX_FILE_SIZE_MB} MB each).",
+        )
 
-        all_documents = []
-        all_chunks = []
+        uploader_version = st.session_state.get("uploader_version", 0)
+        uploaded_files = st.file_uploader(
+            "Choose files",
+            type=SUPPORTED_EXTENSIONS,
+            accept_multiple_files=True,
+            label_visibility="collapsed",
+            key=f"doc_uploader_{uploader_version}",
+        )
 
-        for uploaded_file in uploaded_files:
+        if uploaded_files:
+            count = len(uploaded_files)
+            word = "file" if count == 1 else "files"
+            if st.button(
+                f"Upload {count} {word}",
+                type="primary",
+                use_container_width=True,
+                key="process_docs_btn",
+            ):
+                with st.spinner("Reading your documents... This only takes a moment."):
+                    result = add_documents_to_workspace(workspace_id, uploaded_files)
+                st.session_state["upload_feedback"] = result
+                st.session_state["uploader_version"] = uploader_version + 1
+                st.rerun()
 
-            # Extract text
-            pages = extract_text(uploaded_file)
-
-            # Clean text
-            cleaned_pages = clean_text(pages)
-
-            # Store cleaned pages
-            all_documents.extend(cleaned_pages)
-
-            # Split into chunks
-            chunks = split_text(cleaned_pages)
-
-            all_chunks.extend(chunks)
-
-        # Create embeddings
-        texts = [
-            chunk["text"]
-            for chunk in all_chunks
-        ]
-
-        embeddings = get_embeddings(texts)
-
-        # Create vector store
-        vector_store = create_vector_store(embeddings)
-
-        # Create BM25 index
-        bm25 = create_bm25(all_chunks)
-
-        # Save processed data
-        st.session_state["documents"] = all_documents
-        st.session_state["chunks"] = all_chunks
-        st.session_state["embeddings"] = embeddings
-        st.session_state["vector_store"] = vector_store
-        st.session_state["bm25"] = bm25
-        st.session_state["current_files"] = current_files
-
-        # Reset chat history
-        st.session_state["messages"] = []
-
-        # Clear cached AI outputs
-        st.session_state["executive_summary"] = None
-        st.session_state["key_points"] = None
-        st.session_state["flashcards"] = None
-        st.session_state["quiz"] = None
-        st.session_state["suggested_questions"] = None
-
-    st.success(
-        f"Successfully processed {len(uploaded_files)} document(s)."
-    )
-
-    with st.expander("Uploaded Files", expanded=True):
-        for file_name in current_files:
-            st.write(f"✓ {file_name}")
+        if doc_records:
+            st.divider()
+            st.markdown("### Uploaded Files")
+            for doc in doc_records:
+                c1, c2 = st.columns([5, 1])
+                with c1:
+                    p = doc["page_count"]
+                    page_word = "page" if p == 1 else "pages"
+                    st.markdown(f"**{doc['file_name']}** · {p} {page_word}")
+                with c2:
+                    if st.button(
+                        "Remove",
+                        key=f"rm_doc_{doc['id']}",
+                        use_container_width=True,
+                    ):
+                        with st.spinner("Removing file..."):
+                            remove_document_from_workspace(workspace_id, doc["id"])
+                        st.toast(f"Removed '{doc['file_name']}'", icon="🗑️")
+                        st.rerun()

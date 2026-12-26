@@ -1,24 +1,30 @@
 <p align="center">
   <img src="assets/images/banner.png" alt="DocuMind AI Banner" width="100%">
 </p>
-# DocuMind AI
-> **An AI-powered document intelligence platform that transforms documents into interactive knowledge using Retrieval-Augmented Generation (RAG).**
 
-DocuMind AI enables users to upload PDF, DOCX, and TXT documents and interact with them through natural language. It combines semantic vector search with BM25 keyword retrieval to provide accurate, context-aware responses using Google's Gemini model.
+# DocuMind AI v4.0
+
+> **An AI-powered document intelligence platform that turns uploaded documents into persistent, searchable, interactive knowledge using Hybrid RAG and Google Gemini.**
+
+DocuMind AI lets you organize PDF, DOCX, TXT, MD, and CSV documents into persistent workspaces, chat with streaming citations, generate summaries and key takeaways, study with interactive flashcards and graded quizzes, and compare documents side by side.
 
 ---
 
-## Features
+## What's New in v4.0
 
-- Chat with uploaded documents using AI
-- Generate executive summaries
-- Extract key takeaways
-- Create AI-powered flashcards
-- Generate multiple-choice quizzes
-- Suggest meaningful follow-up questions
-- Hybrid Retrieval (Vector Search + BM25)
-- Support for PDF, DOCX, and TXT documents
-- Clean, modular Streamlit interface
+- **Persistent Workspaces (SQLite + Disk FAISS)**: Create, switch, and delete named workspaces. Documents, vector indexes, chats, and generated study materials survive browser reloads.
+- **Incremental Indexing & Deduplication**: Add new files without re-uploading old ones; SHA-256 hashing prevents duplicates, and individual files can be removed cleanly with automatic index rebuild.
+- **Multi-Format Ingestion**: PDF (with scanned-page detection & optional OCR fallback via `pytesseract`), DOCX (paragraphs **and** tables), TXT/MD (auto encoding detection), and CSV (header-preserved row blocks).
+- **Upgraded Hybrid RAG**: L2-normalized cosine similarity FAISS (`IndexFlatIP`) + regex-tokenized BM25 + safe Reciprocal Rank Fusion (RRF) + lazily cached Cross-Encoder reranking + multi-document scope filter + follow-up query rewriting.
+- **Streaming Chat with Citations**: Real-time streamed responses, inline citation pills (`file.pdf · p.3`), expandable source chunk inspector with RRF/rerank scores, and Markdown/PDF transcript export.
+- **Structured Outputs & Map-Reduce**: Pydantic-enforced JSON schemas for Flashcards, Quizzes, and Suggested Questions, automatic retry backoff, and map-reduce distillation for very large documents.
+- **Full Study & Analysis Suite**:
+  - **Executive Summary**: Executive / Detailed / Bullet Brief styles + target length slider + Markdown/PDF export.
+  - **Key Takeaways**: Grouped, fact-preserving insights + Markdown/PDF export.
+  - **Flashcards**: Interactive flip-card Study Deck (Shuffle, Know/Review tracker) + List View + Anki CSV / Markdown export.
+  - **Quiz Generator**: Easy/Medium/Hard difficulty, score banner, answer explanations, retake flow, and Markdown export.
+  - **Suggested Questions**: Click **Ask in Chat →** to jump directly into a streamed RAG answer.
+  - **Compare Documents**: Side-by-side comparison matrix, shared themes, differences, and contradictions with Markdown/PDF export.
 
 ---
 
@@ -26,71 +32,37 @@ DocuMind AI enables users to upload PDF, DOCX, and TXT documents and interact wi
 
 ```mermaid
 flowchart TD
+    subgraph Ingest["Ingestion & Persistence"]
+        A[Upload PDF / DOCX / TXT / MD / CSV] --> B[file_reader.py + optional OCR]
+        B --> C[text_cleaner.py]
+        C --> D[text_splitter.py]
+        D --> E[SentenceTransformer Embeddings]
+        D --> F[BM25Okapi Index]
+        E --> G[FAISS IndexFlatIP on disk]
+        D --> DB[(SQLite: workspaces, docs, pages, chunks, chats, artifacts)]
+    end
 
-A[Upload Documents] --> B[Extract Text]
+    subgraph RAG["Hybrid RAG Chat"]
+        Q[User Question] --> RW[Optional Query Rewrite]
+        RW --> R1[FAISS Cosine Search]
+        RW --> R2[BM25 Keyword Search]
+        R1 --> RRF[Reciprocal Rank Fusion]
+        R2 --> RRF
+        RRF --> RR[Cross-Encoder Reranker]
+        RR --> GEM[Gemini Flash Streaming + Citations]
+    end
 
-B --> C[Clean Text]
+    subgraph Tools["Study & Analysis Tools"]
+        DB --> MR[Map-Reduce Context Prep]
+        MR --> T1[Summary / Key Takeaways / Compare]
+        MR --> T2[Structured JSON: Flashcards / Quiz / Suggested Qs]
+        T1 --> EXP[Export: PDF / Markdown / Anki CSV]
+        T2 --> EXP
+    end
 
-C --> D[Split into Chunks]
-
-D --> E[Generate Embeddings]
-
-D --> F[Create BM25 Index]
-
-E --> G[Vector Store]
-
-F --> H[BM25 Retriever]
-
-G --> I[Hybrid Retrieval]
-
-H --> I
-
-I --> J[Google Gemini]
-
-J --> K[Chat]
-
-J --> L[Executive Summary]
-
-J --> M[Key Takeaways]
-
-J --> N[Flashcards]
-
-J --> O[Quiz]
-
-J --> P[Suggested Questions]
+    G --> RAG
+    F --> RAG
 ```
-
----
-
-## Tech Stack
-
-### Frontend
-
-- Streamlit
-
-### AI
-
-- Google Gemini
-
-### Retrieval
-
-- Sentence Transformers
-- FAISS
-- BM25
-
-### Backend
-
-- Python
-
-### Document Processing
-
-- PyMuPDF
-- python-docx
-
-### Utilities
-
-- NumPy
-- Pandas
 
 ---
 
@@ -98,13 +70,13 @@ J --> P[Suggested Questions]
 
 ```text
 DocuMindAI/
-
 ├── assets/
-│   └── css/
-
+│   ├── css/main.css
+│   └── images/banner.png
 ├── components/
 │   ├── ai_tools.py
 │   ├── chat.py
+│   ├── compare.py
 │   ├── flashcards.py
 │   ├── key_points.py
 │   ├── quiz.py
@@ -113,29 +85,31 @@ DocuMindAI/
 │   ├── summary.py
 │   ├── uploader.py
 │   └── workspace.py
-
 ├── pages/
 │   └── 1_Documents.py
-
 ├── utils/
 │   ├── ai_service.py
 │   ├── bm25_store.py
+│   ├── compare.py
+│   ├── document_processor.py
 │   ├── embeddings.py
+│   ├── exporter.py
 │   ├── file_reader.py
 │   ├── flashcards.py
 │   ├── key_points.py
 │   ├── quiz.py
+│   ├── rag.py
 │   ├── rank_fusion.py
 │   ├── reranker.py
 │   ├── retriever.py
 │   ├── session.py
+│   ├── storage.py
 │   ├── suggested_questions.py
 │   ├── summary.py
 │   ├── text_cleaner.py
 │   ├── text_splitter.py
 │   ├── ui.py
 │   └── vector_store.py
-
 ├── Home.py
 ├── config.py
 ├── requirements.txt
@@ -144,101 +118,77 @@ DocuMindAI/
 
 ---
 
-## Installation
+## Installation & Setup
 
-Clone the repository
+1. Clone the repository and move into it:
+   ```bash
+   git clone https://github.com/Dhruvish2209/DocuMind-AI.git
+   cd DocuMind-AI
+   ```
 
-```bash
-git clone https://github.com/yourusername/DocuMindAI.git
-```
+2. Create and activate a virtual environment:
+   ```bash
+   python -m venv venv
+   # Windows
+   venv\Scripts\activate
+   # macOS / Linux
+   source venv/bin/activate
+   ```
 
-Move into the project
+3. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-```bash
-cd DocuMindAI
-```
+4. *(Optional)* Enable OCR for scanned PDFs:
+   ```bash
+   pip install pytesseract pillow
+   ```
+   and install [Tesseract-OCR](https://github.com/tesseract-ocr/tesseract) on your system.
 
-Create a virtual environment
+5. Create a `.env` file in the project root:
+   ```env
+   GOOGLE_API_KEY=your_gemini_api_key_here
+   ```
 
-```bash
-python -m venv venv
-```
+6. Run the app:
+   ```bash
+   streamlit run Home.py
+   ```
 
-Activate it
-
-Windows
-
-```bash
-venv\Scripts\activate
-```
-
-Install dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-Run the application
-
-```bash
-streamlit run Home.py
-```
+Local workspace data (`data/documind.db` and `data/indexes/`) is automatically created and excluded via `.gitignore`.
 
 ---
 
 ## Screenshots
 
-> Add screenshots after deployment.
-
 ### Home
-
 ![Home](screenshots/home.png)
 
 ### Upload
-
 ![Upload](screenshots/upload.png)
 
 ### Chat
-
 ![Chat](screenshots/chat.png)
 
 ### Executive Summary
-
 ![Summary](screenshots/summary.png)
 
 ### Key Takeaways
-
-![key_takaways](screenshots/key_takeaways.png)
+![Key Takeaways](screenshots/key_takeaways.png)
 
 ### Flashcards
-
 ![Flashcards](screenshots/flashcards.png)
 
 ### Quiz
-
 ![Quiz](screenshots/quiz.png)
 
-### Suggested_Question
-
-![Suggested_questions](screenshots/suggested_question.png)
-
----
-
-## Future Improvements
-
-- OCR support for scanned PDFs
-- Conversation memory
-- Citation highlighting
-- Multi-language document support
-- Authentication
-- Cloud storage integration
-- Export summaries to PDF
-- Document comparison
+### Suggested Questions
+![Suggested Questions](screenshots/suggested_question.png)
 
 ---
 
 ## Author
 
-**Dhruvish Chudasama**
-
+**Dhruvish Chudasama**  
 MCA Student | AI & Machine Learning Enthusiast
